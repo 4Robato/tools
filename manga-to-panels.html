@@ -1,0 +1,1820 @@
+<!doctype html>
+<!-- Original app code licensed under CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/ -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manga to panels</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #202820; background: #edf0e9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 74rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+  header { margin-bottom: 1.5rem; }
+  h1 { margin: 0; font-size: clamp(2.2rem, 6vw, 4rem); line-height: 1.06; letter-spacing: -.05em; }
+  h2 { margin: 0 0 .45rem; font-size: 1.2rem; }
+  p { margin: .55rem 0; }
+  .eyebrow { color: #45643d; font-weight: 750; letter-spacing: .12em; font-size: .75rem; }
+  .card { padding: clamp(.85rem, 2vw, 1.4rem); background: #fcfdf9; border: 1px solid #cbd4c8; border-radius: .9rem; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .65rem 0; }
+  .crop-tools { gap: .35rem; }
+  .crop-tools button { white-space: nowrap; padding-inline: .35rem; font-size: .9rem; }
+  .drop-zone { padding: clamp(.85rem, 3vw, 1.5rem); text-align: center; border: 2px dashed #aebdab; border-radius: .65rem; background: #f3f6ef; }
+  .drop-zone.drag-over { border-color: #34744f; background: #e2efe0; }
+  .drop-zone p:first-child { margin-top: 0; font-weight: 720; }
+  .drop-zone .note:last-child { margin-bottom: 0; }
+  .settings { margin-top: 1rem; padding-top: .5rem; border-top: 1px solid #dce3d8; }
+  details { margin-top: .75rem; }
+  summary { cursor: pointer; font-weight: 650; }
+  label { font-weight: 650; }
+  button, select, input { font: inherit; max-width: 100%; }
+  button, select { background: white; color: inherit; border: 1px solid #aebdab; border-radius: .45rem; padding: .38rem .66rem; }
+  button:not(:disabled) { cursor: pointer; }
+  button:not(:disabled):hover { border-color: #3a623a; }
+  button:disabled { opacity: .48; }
+  button.primary { color: white; background: #2f562f; border-color: #2f562f; font-weight: 720; }
+  :focus-visible { outline: 3px solid #34744f; outline-offset: 3px; }
+  .note { color: #4b5c4c; font-size: .9rem; }
+  .status, #source-summary { overflow-wrap: anywhere; }
+  .status { min-height: 1.5em; }
+  .status.error { color: #9c2921; font-weight: 650; }
+  #source-summary { font-weight: 650; }
+  #source-ready a { color: #2f562f; }
+  .editor { display: grid; grid-template-columns: minmax(0, 3fr) minmax(17.5rem, 2fr); gap: 1rem; margin-top: 1rem; align-items: start; }
+  #export-section { margin-top: 1rem; }
+  #export { padding: .6rem 1rem; }
+  #page { display: block; width: auto; height: auto; max-width: 100%; max-height: 72vh; margin: auto; background: white; cursor: crosshair; touch-action: none; }
+  #page.editing { cursor: move; }
+  #preview { display: block; width: min(100%, 240px); height: auto; border: 1px solid #aebdab; margin: .6rem auto 0; background: white; }
+  #preview.landscape { width: min(100%, 400px); }
+  #gallery { display: flex; gap: .45rem; overflow-x: auto; padding: 4px; }
+  .panel-tile { position: relative; flex: 0 0 4.65rem; padding-top: 2rem; }
+  .panel-tile > button { width: 100%; padding: .3rem; font-size: .8rem; }
+  .panel-tile > button[aria-pressed="true"] { border-color: #a64816; box-shadow: inset 0 0 0 1px #a64816; background: #fff3e8; }
+  #gallery canvas { display: block; width: 100%; height: 5rem; object-fit: contain; margin-bottom: .2rem; background: white; }
+  #panel-actions { position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  #panel-actions button { display: grid; place-items: center; padding: 0; height: 1.75rem; }
+  #panel-actions svg { width: .9rem; height: .9rem; }
+  #remove, #delete-crop { color: #9c2921; }
+  #selection { font-size: .9rem; }
+  #custom input { width: 6rem; }
+  .canvas-wrap { background: #e6ebe2; border-radius: .45rem; padding: .5rem; }
+  #split-dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); color: inherit; }
+  #split-dialog::backdrop { background: rgb(32 40 32 / .55); }
+  #split-preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 55vh; margin: auto; }
+  #split-status:empty { margin: 0; }
+  [hidden] { display: none !important; }
+  @media (max-width: 680px) {
+    .editor { grid-template-columns: minmax(0, 1fr); }
+    .controls button, .controls select, #choose-files, #export { min-height: 44px; }
+    .crop-tools button { padding-inline: .6rem; }
+    #panel-actions button { min-height: 2.25rem; }
+    .panel-tile { padding-top: 2.5rem; }
+    .canvas-wrap { padding-inline: 1rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">MANGA TOOL / E-READERS</p>
+    <h1>Manga to panels</h1>
+    <p>One comic panel per turn. Make a book sized for your e-reader.</p>
+  </header>
+  <section class="card" aria-labelledby="book-heading">
+    <h2 id="book-heading">1. Open a manga or comic</h2>
+    <div class="drop-zone" id="drop-zone">
+      <p>Drag and drop your files here</p>
+      <button id="choose-files" aria-describedby="source-formats">Choose source files</button>
+      <input id="files" type="file" multiple accept=".pdf,.cbz,.zip,.png,.jpeg,.jpg,.webp" hidden>
+      <p class="note" id="source-formats">One PDF, CBZ or ZIP, or multiple PNG, JPEG or WebP pages. Images are sorted by filename.</p>
+    </div>
+    <p class="note">Files stay in your browser. PDF and archive support load libraries from a CDN.</p>
+    <div id="source-ready" class="controls" hidden>
+      <span id="source-summary"></span>
+      <a href="#export-section">Go to export</a>
+    </div>
+    <p id="status" class="status" role="status"></p>
+    <h2 class="settings">2. Set up your reader</h2>
+    <div class="controls">
+      <label for="direction">Panel order</label>
+      <select id="direction">
+        <option value="rtl">← Right to left (manga)</option>
+        <option value="ltr">→ Left to right (comics)</option>
+      </select>
+    </div>
+    <div class="controls">
+      <label for="resolution">Screen size</label>
+      <select id="resolution">
+        <option value="custom">Custom</option>
+        <option value="480x800">BOOX Picco (480 × 800)</option>
+        <option value="552x768">Eegoread A4 / A4 Lite (552 × 768)</option>
+        <option value="1072x1448">Kobo Clara BW (1072 × 1448)</option>
+        <option value="540x960">LilyGo T5 E-Paper S3 Pro Lite (540 × 960)</option>
+        <option value="540x960">M5Stack Paper V1.1 / PaperS3 (540 × 960)</option>
+        <option value="480x800">M5Stack PaperMono / Lite (480 × 800)</option>
+        <option value="480x800">Metalio E-Ink 4 (480 × 800)</option>
+        <option value="684x1216">Metalio E-Ink 4 Plus (684 × 1216)</option>
+        <option value="684x1216">MindReset Read Pico (684 × 1216)</option>
+        <option value="480x800">OnePage Reader (480 × 800)</option>
+        <option value="480x800">Seeed reTerminal Sticky (480 × 800)</option>
+        <option value="480x800">Waveshare ESP32-S3-ePaper-3.97 (480 × 800)</option>
+        <option value="528x792">Xteink X3 (528 × 792)</option>
+        <option value="480x800" selected>Xteink X4 / X4 Pro / X4 Classic (480 × 800)</option>
+      </select>
+      <span id="custom" hidden>
+        <label for="output-width">Width</label> <input id="output-width" type="number" min="64" max="2400" step="1" value="480">
+        <label for="output-height">Height</label> <input id="output-height" type="number" min="64" max="2400" step="1" value="800">
+      </span>
+    </div>
+    <p class="note"><strong>Tip:</strong> If wide panels are hard to read, open <strong>Advanced layout options</strong> and turn on <strong>Split large, wide panels</strong> to view them across two overlapping screens.</p>
+    <details>
+      <summary>Advanced layout options</summary>
+      <div class="controls">
+        <label for="orientation">Reader orientation</label>
+        <select id="orientation" aria-describedby="orientation-hint">
+          <option value="upright">Upright</option>
+          <option value="left">Turn reader 90° left</option>
+          <option value="right">Turn reader 90° right</option>
+        </select>
+      </div>
+      <p class="note" id="orientation-hint">Turning the reader uses a sideways layout without changing the exported resolution. The preview shows how it looks when you hold the reader that way.</p>
+      <p>
+        <label><input id="combine" type="checkbox" aria-describedby="combine-hint"> Combine panels that fit</label><br>
+        <span class="note" id="combine-hint">Combines nearby panels vertically only. If they cannot fit without shrinking the first panel, the combined area must be 55–135% of the average area of all crops on this page.</span>
+      </p>
+      <p>
+        <label><input id="split-wide" type="checkbox" aria-describedby="split-wide-hint"> Split large, wide panels</label><br>
+        <span class="note" id="split-wide-hint">A crop spanning more than 55% of the page width can use two overlapping screens. Detected text that neither view fits gets its own close-up.</span>
+      </p>
+      <p>
+        <label><input id="page-overview" type="checkbox" aria-describedby="page-overview-hint"> Add whole-page overview before panels</label><br>
+        <span class="note" id="page-overview-hint">Adds one screen showing the full source page before its panel screens.</span>
+      </p>
+    </details>
+  </section>
+  <div id="editor" class="editor" hidden>
+    <section class="card" aria-labelledby="page-heading">
+      <h2 id="page-heading">3. Review source pages</h2>
+      <div class="controls">
+        <button id="prev">Previous</button>
+        <label for="page-number" id="page-label">Page</label>
+        <select id="page-number"></select>
+        <button id="next">Next</button>
+      </div>
+      <div class="controls">
+        <label><input id="lock-ratio" type="checkbox"> Lock manual crops to screen ratio</label>
+        <label><input id="edit-crops" type="checkbox" aria-describedby="crop-help"> Edit crops</label>
+        <button id="delete-crop" hidden disabled>Delete selected crop</button>
+      </div>
+      <div class="controls crop-tools" role="group" aria-label="Crop tools">
+        <button id="auto" title="Replace current crops using the more conservative detector">Auto-detect</button>
+        <button id="extra-splits" title="Preview additional crops found with looser detection" aria-haspopup="dialog">Try more splits</button>
+        <button id="whole" title="Use the entire page as one crop">Whole page</button>
+        <button id="clear" title="Clear all crops on this page">Clear</button>
+        <button id="merge-crops" aria-describedby="crop-help" hidden disabled>Start merge</button>
+        <button id="cancel-merge" hidden disabled>Cancel merge</button>
+      </div>
+      <p class="note" id="split-status" role="status"></p>
+      <p class="note" id="crop-help">Click a numbered crop to select it, or drag to add one.</p>
+      <div class="canvas-wrap"><canvas id="page" aria-label="Source page with numbered panel crops"></canvas></div>
+    </section>
+    <section class="card" aria-labelledby="panel-heading">
+      <h2 id="panel-heading">Panel order &amp; preview</h2>
+      <div id="gallery" aria-label="Panels in export order, scroll horizontally" role="group"></div>
+      <div id="panel-actions" aria-label="Selected panel actions" role="group" hidden>
+        <button id="earlier" aria-label="Move panel earlier" title="Move panel earlier">←</button>
+        <button id="remove" aria-label="Delete selected panel" title="Delete selected panel">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>
+        </button>
+        <button id="later" aria-label="Move panel later" title="Move panel later">→</button>
+      </div>
+      <div class="controls" role="group" aria-label="Preview navigation">
+        <button id="prev-panel" aria-label="Previous panel">Previous</button>
+        <strong id="selection" aria-live="polite"></strong>
+        <button id="next-panel" aria-label="Next panel">Next</button>
+      </div>
+      <p class="note" id="screen-info" aria-live="polite" hidden></p>
+      <canvas id="preview" width="480" height="800" aria-label="Black-and-white preview of the selected panel"></canvas>
+      <p class="note" id="hint"></p>
+    </section>
+  </div>
+  <section id="export-section" class="card" aria-labelledby="export-heading" hidden>
+    <h2 id="export-heading">4. Export your book</h2>
+    <div class="controls">
+      <label for="format">Export as</label>
+      <select id="format" aria-describedby="format-hint">
+        <option value="xtc">XTC (CrossPoint)</option>
+        <option value="xtch">XTCH (CrossPoint grayscale)</option>
+        <option value="epub">EPUB (image book)</option>
+        <option value="cbz">CBZ (comic archive)</option>
+        <option value="pdf">PDF (image pages)</option>
+      </select>
+      <label id="color-option" hidden><input id="color" type="checkbox"> Keep original colors</label>
+      <button id="export" class="primary" disabled>Download XTC</button>
+    </div>
+    <p class="note" id="format-hint"></p>
+    <p id="export-status" class="status" role="status"></p>
+  </section>
+</main>
+<dialog id="split-dialog" class="card" aria-labelledby="split-heading" aria-describedby="split-count split-help">
+  <h2 id="split-heading">Preview more splits</h2>
+  <p id="split-count"></p>
+  <p class="note" id="split-help">Applying replaces the current crops on this page. You can undo it afterward.</p>
+  <canvas id="split-preview" role="img" aria-label="Source page with numbered proposed crops"></canvas>
+  <form method="dialog" class="controls">
+    <button value="keep" autofocus>Keep current</button>
+    <button value="apply" class="primary">Apply</button>
+  </form>
+</dialog>
+<script type="module">
+  const $ = id => document.getElementById(id);
+  const filesInput = $('files'), direction = $('direction'), pageInput = $('page-number');
+  const dropZone = $('drop-zone'), chooseFiles = $('choose-files');
+  const splitDialog = $('split-dialog'), splitPreview = $('split-preview'), splitStatus = $('split-status');
+  const resolution = $('resolution'), format = $('format'), orientation = $('orientation');
+  const color = $('color');
+  const gallery = $('gallery'), panelActions = $('panel-actions');
+  const combine = $('combine'), splitWide = $('split-wide'), pageOverview = $('page-overview');
+  const lockRatio = $('lock-ratio'), editCrops = $('edit-crops');
+  const outputWidth = $('output-width'), outputHeight = $('output-height');
+  const pageCanvas = $('page'), preview = $('preview');
+  const previewContext = preview.getContext('2d', { willReadFrequently: true });
+  const rotatedPreviewContext = canvas(1, 1).getContext('2d', { willReadFrequently: true });
+  const imagePattern = /\.(png|jpe?g|webp)$/i;
+  const fileOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const pdfBase = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+  const edits = new Map(), cropHistory = new Map(), pageTextBoxes = new WeakMap();
+  let book, source, crops = [], screens = [], visiblePanels = [], pageIndex = 0, selected = -1, drag, busy = false;
+  let mergeSelection = null, selectedSide;
+
+  function showingScreens() {
+    return (combine.checked || splitWide.checked || pageOverview.checked) && !editCrops.checked;
+  }
+
+  function selectedScreenIndex() {
+    const matches = ({ first, last }) => selected >= first && selected <= last;
+    const exact = showingScreens() && selectedSide
+      ? screens.findIndex(screen => matches(screen) && screen.side === selectedSide) : -1;
+    return exact >= 0 ? exact : screens.findIndex(screen =>
+      matches(screen) && screen.side !== 'overview');
+  }
+
+  function selectedTile() {
+    return showingScreens() ? selectedScreenIndex() : selected;
+  }
+
+  function setStatus(id, text, error) {
+    const region = $(id);
+    region.textContent = text;
+    region.classList.toggle('error', error);
+  }
+  const status = (text, error = false) => setStatus('status', text, error);
+  const exportStatus = (text, error = false) => setStatus('export-status', text, error);
+
+  function controls() {
+    const active = !busy && Boolean(source);
+    filesInput.disabled = chooseFiles.disabled = busy;
+    resolution.disabled = format.disabled = orientation.disabled = outputWidth.disabled = outputHeight.disabled = busy;
+    color.disabled = busy || format.value === 'xtc' || format.value === 'xtch';
+    combine.disabled = splitWide.disabled = pageOverview.disabled = busy;
+    lockRatio.disabled = !active;
+    editCrops.disabled = !active;
+    for (const tile of gallery.children) tile.lastElementChild.disabled = !active;
+    direction.disabled = busy;
+    $('export').disabled = !active;
+    pageInput.disabled = !active;
+    $('prev').disabled = !active || pageIndex === 0;
+    $('next').disabled = !active || pageIndex >= book.count - 1;
+    const tile = selectedTile();
+    $('prev-panel').disabled = !active || tile <= 0;
+    $('next-panel').disabled = !active || tile < 0 || tile >= visiblePanels.length - 1;
+    $('earlier').disabled = !active || showingScreens() || Boolean(mergeSelection) || selected <= 0;
+    $('later').disabled = !active || showingScreens() || Boolean(mergeSelection) || selected < 0 || selected >= crops.length - 1;
+    $('delete-crop').hidden = !editCrops.checked;
+    $('delete-crop').disabled = !editCrops.checked || !active || Boolean(mergeSelection) || selected < 0;
+    $('remove').disabled = !active || showingScreens() || Boolean(mergeSelection) || selected < 0;
+    $('merge-crops').hidden = !editCrops.checked;
+    $('merge-crops').disabled = !active || (mergeSelection ? mergeSelection.size < 2 : crops.length < 2 || selected < 0);
+    $('merge-crops').textContent = !mergeSelection ? 'Start merge' :
+      mergeSelection.size < 2 ? 'Merge selected crops' : `Merge ${mergeSelection.size} crops`;
+    $('cancel-merge').hidden = !mergeSelection;
+    $('cancel-merge').disabled = !active;
+    $('clear').disabled = !active || crops.length === 0;
+    $('auto').disabled = !active;
+    $('extra-splits').disabled = !active;
+    $('whole').disabled = !active;
+  }
+
+  async function run(action, report = status) {
+    if (drag) {
+      drag = undefined;
+      if (source) paintPage();
+    }
+    busy = true;
+    controls();
+    try {
+      await action();
+    } catch (error) {
+      report(error instanceof Error ? error.message : String(error), true);
+    } finally {
+      busy = false;
+      controls();
+    }
+  }
+
+  function canvas(w, h) {
+    return Object.assign(document.createElement('canvas'), { width: w, height: h });
+  }
+
+  async function rasterize(blob, name) {
+    const url = URL.createObjectURL(blob);
+    try {
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+      } catch {
+        throw new Error(`Could not decode image: ${name}`);
+      }
+      const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
+      const result = canvas(Math.max(1, Math.round(image.naturalWidth * scale)),
+                            Math.max(1, Math.round(image.naturalHeight * scale)));
+      const ctx = result.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, result.width, result.height);
+      ctx.drawImage(image, 0, 0, result.width, result.height);
+      return result;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function loadLibrary(name, url, label) {
+    if (!window[name]) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.onload = resolve;
+        script.onerror = () => {
+          script.remove();
+          reject(new Error(`Could not load ${label}. Check your internet connection and try again.`));
+        };
+        document.head.append(script);
+      });
+    }
+    if (!window[name]) throw new Error(`${label} did not initialize.`);
+    return window[name];
+  }
+
+  function archiveLibrary() {
+    return loadLibrary('JSZip', 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'ZIP support');
+  }
+
+  async function openBook(files) {
+    const first = files[0];
+    if (files.length === 1 && /\.pdf$/i.test(first.name)) {
+      const pdfjs = await import(`${pdfBase}build/pdf.mjs`).catch(() => {
+        throw new Error('Could not load PDF support. Check your internet connection and use a current browser.');
+      });
+      pdfjs.GlobalWorkerOptions.workerSrc = `${pdfBase}build/pdf.worker.mjs`;
+      const loading = pdfjs.getDocument({
+        data: await first.arrayBuffer(), isEvalSupported: false,
+        cMapUrl: `${pdfBase}cmaps/`, cMapPacked: true, standardFontDataUrl: `${pdfBase}standard_fonts/`
+      });
+      let pdf;
+      try {
+        pdf = await loading.promise;
+      } catch (error) {
+        await loading.destroy();
+        if (error.name === 'PasswordException') throw new Error('Choose a PDF that can be opened without a password.');
+        throw error;
+      }
+      return {
+        name: first.name, count: pdf.numPages, close: () => pdf.destroy(),
+        async render(i) {
+          const page = await pdf.getPage(i + 1);
+          try {
+            const size = page.getViewport({ scale: 1 });
+            const viewport = page.getViewport({ scale: 2400 / Math.max(size.width, size.height) });
+            const result = canvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+            await page.render({ canvasContext: result.getContext('2d'), viewport, background: '#fff' }).promise;
+            return result;
+          } finally {
+            page.cleanup();
+          }
+        }
+      };
+    }
+    if (files.length === 1 && /\.(cbz|zip)$/i.test(first.name)) {
+      const Zip = await archiveLibrary();
+      const zip = await Zip.loadAsync(await first.arrayBuffer());
+      const entries = Object.values(zip.files)
+        .filter(entry => !entry.dir && imagePattern.test(entry.name) && !/(^|\/)(?:__MACOSX|\.[^/]*)(\/|$)/.test(entry.name))
+        .sort((a, b) => fileOrder.compare(a.name, b.name));
+      if (!entries.length) throw new Error('No supported page images were found in this archive.');
+      return {
+        name: first.name, count: entries.length,
+        async render(i) { return rasterize(await entries[i].async('blob'), entries[i].name); }
+      };
+    }
+    if (!files.every(file => imagePattern.test(file.name))) {
+      throw new Error('Choose one PDF or CBZ/ZIP, or choose only PNG, JPEG or WebP images.');
+    }
+    files.sort((a, b) => fileOrder.compare(a.name, b.name));
+    return {
+      name: files.length === 1 ? first.name : 'manga', count: files.length,
+      render: i => rasterize(files[i], files[i].name)
+    };
+  }
+
+  function wholePage(image) {
+    return { x: 0, y: 0, w: image.width, h: image.height };
+  }
+
+  function scanPaper(image) {
+    const ratio = Math.min(1, 900 / Math.max(image.width, image.height));
+    const thumb = canvas(Math.max(1, Math.round(image.width * ratio)), Math.max(1, Math.round(image.height * ratio)));
+    const ctx = thumb.getContext('2d', { willReadFrequently: true });
+    const w = thumb.width, h = thumb.height, size = w * h;
+    ctx.drawImage(image, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const dark = new Uint8Array(size);
+    for (let i = 0; i < size; i++) {
+      dark[i] = luminance(rgba, i * 4) < 205 ? 1 : 0;
+    }
+    // Thicken ink by one pixel so faint or anti-aliased panel borders still close off the panel.
+    const wall = new Uint8Array(size);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!dark[y * w + x]) continue;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+          for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) wall[yy * w + xx] = 1;
+        }
+      }
+    }
+    // Gutters are the white paper reachable from the page edge. White inside closed
+    // panels or speech bubbles is not reachable, so it counts as panel content.
+    const region = new Int32Array(size).fill(-1), queue = new Int32Array(size);
+    function fill(seeds, label) {
+      let head = 0, tail = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (const seed of seeds) {
+        if (wall[seed] || region[seed] !== -1) continue;
+        region[seed] = label;
+        queue[tail++] = seed;
+      }
+      const visit = j => {
+        if (!wall[j] && region[j] === -1) {
+          region[j] = label;
+          queue[tail++] = j;
+        }
+      };
+      while (head < tail) {
+        const i = queue[head++], x = i % w, y = (i - x) / w;
+        if (x < x0) x0 = x;
+        if (x >= x1) x1 = x + 1;
+        if (y < y0) y0 = y;
+        if (y >= y1) y1 = y + 1;
+        if (x > 0) visit(i - 1);
+        if (x < w - 1) visit(i + 1);
+        if (y > 0) visit(i - w);
+        if (y < h - 1) visit(i + w);
+      }
+      return { area: tail, box: [x0, y0, x1, y1] };
+    }
+    const edge = [];
+    for (let x = 0; x < w; x++) edge.push(x, size - w + x);
+    for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+    fill(edge, 0);
+    const bubbles = [];
+    for (let i = 0; i < size; i++) {
+      if (wall[i] || region[i] !== -1) continue;
+      const blob = fill([i], bubbles.length + 1);
+      if (blob.area >= size * .002 && blob.area <= size * .08) bubbles.push(blob.box);
+    }
+    const textBoxes = bubbles.map(([x0, y0, x1, y1]) =>
+      [x0 * image.width / w, y0 * image.height / h, x1 * image.width / w, y1 * image.height / h]);
+    pageTextBoxes.set(image, textBoxes);
+    return { w, h, dark, region, bubbles, textBoxes };
+  }
+
+  function detect(image, rtl, aggressive = false) {
+    const { w, h, dark, region, bubbles } = scanPaper(image);
+    // Summed-area tables make each row or column check constant time.
+    const stride = w + 1, ink = new Uint32Array(stride * (h + 1)), solid = new Uint32Array(stride * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let inkRow = 0, solidRow = 0;
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x, j = (y + 1) * stride + x + 1;
+        inkRow += dark[i];
+        solidRow += region[i] === 0 ? 0 : 1;
+        ink[j] = ink[j - stride] + inkRow;
+        solid[j] = solid[j - stride] + solidRow;
+      }
+    }
+    const sum = (table, x0, y0, x1, y1) =>
+      table[y1 * stride + x1] - table[y1 * stride + x0] - table[y0 * stride + x1] + table[y0 * stride + x0];
+    const count = (x0, y0, x1, y1) => sum(ink, x0, y0, x1, y1);
+    const content = (x0, y0, x1, y1) => sum(solid, x0, y0, x1, y1);
+    const minGap = Math.max(3, Math.round(Math.min(w, h) * .009));
+    const minChild = Math.max(12, Math.round(Math.min(w, h) * .10));
+    const result = [];
+
+    function gap(start, end, isClear) {
+      const cuts = [];
+      for (let i = start + minChild; i <= end - minChild;) {
+        if (!isClear(i)) { i++; continue; }
+        const first = i++;
+        while (i <= end - minChild && isClear(i)) i++;
+        if (i - first >= minGap && i <= end - minChild && !isClear(first - 1)) {
+          cuts.push({ size: i - first, cut: Math.floor((first + i) / 2) });
+        }
+      }
+      return cuts.sort((a, b) => b.size - a.size);
+    }
+
+    function addCrop(x0, y0, x1, y1, padding = 0) {
+      result.push([Math.max(0, x0 - padding), Math.max(0, y0 - padding), Math.min(w, x1 + padding), Math.min(h, y1 + padding)]);
+    }
+
+    function looksLikeText(x0, y0, x1, y1) {
+      const width = x1 - x0, height = y1 - y0;
+      if (count(x0, y0, x1, y1) > width * height * .12) return false;
+      const rowInk = Math.max(2, Math.ceil(width * .06));
+      const quietInk = Math.max(1, Math.floor(width * .01));
+      let bands = 0, occupied = 0, run = 0, quiet = 0;
+      // Short, separated ink bands are more likely to be text lines than panel borders.
+      for (let y = y0; y <= y1; y++) {
+        const amount = y < y1 ? count(x0, y, x1, y + 1) : 0;
+        if (y < y1 && amount <= quietInk) quiet++;
+        if (amount >= rowInk) {
+          run++;
+          if (run > height * .12) return false;
+        } else if (run) {
+          if (run >= 2) {
+            bands++;
+            occupied += run;
+          }
+          run = 0;
+        }
+      }
+      return bands >= 3 && occupied <= height * .45 && quiet >= height * .5;
+    }
+
+    function inkBounds(x0, y0, x1, y1) {
+      if (!count(x0, y0, x1, y1)) return null;
+      while (count(x0, y0, x1, y0 + 1) === 0) y0++;
+      while (count(x0, y1 - 1, x1, y1) === 0) y1--;
+      while (count(x0, y0, x0 + 1, y1) === 0) x0++;
+      while (count(x1 - 1, y0, x1, y1) === 0) x1--;
+      return [x0, y0, x1, y1];
+    }
+
+    function split(...cell) {
+      const bounds = inkBounds(...cell);
+      if (!bounds) return;
+      const [x0, y0, x1, y1] = bounds;
+      if (looksLikeText(x0, y0, x1, y1)) {
+        addCrop(...cell, 1);
+        return;
+      }
+      const rowEmpty = i => count(x0, i, x1, i + 1) <= Math.floor((x1 - x0) * .004);
+      const columnEmpty = i => count(i, y0, i + 1, y1) <= Math.floor((y1 - y0) * .004);
+      // A gutter line may be interrupted by bubbles or art that cross it, as long as it is mostly gutter
+      // and reaches both ends of the cell. Lines through white art inside a frame end on that frame.
+      const lineGutter = (span, at) => {
+        const end = Math.max(2, Math.round(span * .03));
+        return at(0, span) <= span * .45 && at(0, end) <= end / 2 && at(span - end, span) <= end / 2;
+      };
+      const rowGutter = i => rowEmpty(i) || lineGutter(x1 - x0, (a, b) => content(x0 + a, i, x0 + b, i + 1));
+      const columnGutter = i => columnEmpty(i) || lineGutter(y1 - y0, (a, b) => content(i, y0 + a, i + 1, y0 + b));
+      const panelLike = (cell, minArea = .04, minContent = .4, minInk = 0) => {
+        const part = inkBounds(...cell);
+        if (!part) return false;
+        const area = (part[2] - part[0]) * (part[3] - part[1]);
+        return area >= w * h * minArea && content(...part) >= area * minContent &&
+          count(...part) >= area * minInk;
+      };
+
+      function paperCuts(horizontal, interrupted = false) {
+        const start = horizontal ? y0 : x0, end = horizontal ? y1 : x1;
+        const origin = horizontal ? x0 : y0, limit = horizontal ? x1 : y1;
+        const span = limit - origin, flankWidth = 5, sections = aggressive ? 5 : 6;
+        const band = (table, a, b, left = origin, right = limit) =>
+          horizontal ? sum(table, left, a, right, b) : sum(table, a, left, b, right);
+        const plausible = i => interrupted
+          ? lineGutter(span, (a, b) => band(solid, i, i + 1, origin + a, origin + b))
+          : band(ink, i, i + 1) <= span * .12;
+        const cuts = [];
+        for (let i = start + minChild; i < end - minChild;) {
+          if (!plausible(i)) { i++; continue; }
+          const first = i++;
+          while (i < end - minChild && plausible(i)) i++;
+          const width = i - first;
+          if (width < 2) continue;
+          const contrast = (left, right) =>
+            Math.min(band(ink, first - flankWidth, first, left, right), band(ink, i, i + flankWidth, left, right)) /
+            flankWidth - band(ink, first, i, left, right) / width;
+          const cut = Math.floor((first + i) / 2);
+          const open = aggressive ? 0 : 1 - band(solid, cut, cut + 1) / span;
+          const edge = contrast(origin, limit) / span;
+          if (aggressive ? edge < .20 : edge < (open >= .6 ? .12 : .24)) continue;
+          // A broad light patch is not a seam unless nearly the whole line is open paper.
+          if (!aggressive && width > minGap * 5 && open < .98) continue;
+          let support = 0;
+          for (let section = 0; section < sections; section++) {
+            const left = origin + Math.floor(span * section / sections);
+            const right = origin + Math.floor(span * (section + 1) / sections);
+            if (contrast(left, right) >= (right - left) * (aggressive ? .12 : .14)) support++;
+          }
+          const clean = open >= .90 && width >= 4 && edge >= .22;
+          // Interrupted gutters need better support along the seam than almost entirely open ones.
+          if (support < (aggressive ? 3 : clean ? 1 : open >= .65 ? 3 : 4)) continue;
+          const score = aggressive ? edge : edge * support / sections + .10 * open + (horizontal ? .035 : 0);
+          cuts.push({ cut, horizontal, clean, score });
+        }
+        return cuts;
+      }
+
+      const byScore = (a, b) => b.score - a.score;
+      let parts;
+      if (aggressive) {
+        const pick = (cuts, horizontal, accept) => cuts.map(({ cut }) => divide(bounds, cut, horizontal))
+          .find(parts => parts.every(accept));
+        const sizeOnly = part => panelLike(part, .03, 0);
+        const inkRich = part => panelLike(part, .04, .4, .17);
+        const filled = part => panelLike(part);
+        parts = pick(gap(y0, y1, rowEmpty), true, sizeOnly) || pick(gap(x0, x1, columnEmpty), false, sizeOnly) ||
+          pick(paperCuts(true).sort(byScore), true, inkRich) || pick(paperCuts(false).sort(byScore), false, inkRich) ||
+          pick(gap(y0, y1, rowGutter), true, filled) || pick(gap(x0, x1, columnGutter), false, filled);
+      } else {
+        const cuts = [...paperCuts(true), ...paperCuts(false), ...paperCuts(true, true), ...paperCuts(false, true)];
+        for (const { cut, horizontal, clean } of cuts.sort(byScore)) {
+          const children = divide(bounds, cut, horizontal);
+          if (children.every(part => part[2] - part[0] >= w * .12 && part[3] - part[1] >= h * .09 &&
+              panelLike(part, .035, clean ? .12 : .25, clean ? .06 : .12))) {
+            parts = children;
+            break;
+          }
+        }
+      }
+      if (parts) {
+        for (const part of parts) split(...part);
+        return;
+      }
+      addCrop(x0, y0, x1, y1, 1);
+    }
+
+    function borders([x0, y0, x1, y1], horizontal) {
+      const start = horizontal ? y0 : x0, end = horizontal ? y1 : x1;
+      const span = horizontal ? x1 - x0 : y1 - y0;
+      const lineInk = i => horizontal ? count(x0, i, x1, i + 1) : count(i, y0, i + 1, y1);
+      const cuts = [];
+      for (let i = start + minChild; i < end - minChild;) {
+        if (lineInk(i) < .8 * span) { i++; continue; }
+        const first = i;
+        let peak = 0;
+        while (i < end - minChild && lineInk(i) >= .8 * span) {
+          peak = Math.max(peak, lineInk(i++));
+        }
+        if (peak >= .94 * span && i - first <= minGap &&
+            lineInk(first - 1) < .8 * span && lineInk(i) < .8 * span) {
+          cuts.push(Math.floor((first + i) / 2));
+        }
+      }
+      return cuts;
+    }
+
+    function divide([x0, y0, x1, y1], cut, horizontal) {
+      if (horizontal) return [[x0, y0, x1, cut], [x0, cut, x1, y1]];
+      const left = [x0, y0, cut, y1], right = [cut, y0, x1, y1];
+      return rtl ? [right, left] : [left, right];
+    }
+
+    function borderedLayout() {
+      const page = inkBounds(0, 0, w, h);
+      if (!page || looksLikeText(...page)) return null;
+      // Require a perpendicular border meeting the first one, not just a long line in the art.
+      for (const horizontal of [true, false]) {
+        for (const cut of borders(page, horizontal)) {
+          const halves = divide(page, cut, horizontal);
+          const cells = halves.flatMap(half => {
+            const [cross] = borders(half, !horizontal);
+            return cross === undefined ? [half] : divide(half, cross, !horizontal);
+          });
+          if (cells.length > 2) return cells;
+        }
+      }
+      return null;
+    }
+
+    split(0, 0, w, h);
+    if (aggressive && result.length === 1) {
+      const cells = borderedLayout();
+      if (cells) {
+        result.length = 0;
+        for (const cell of cells) split(...cell);
+      }
+    }
+    if (result.length < 2) return [wholePage(image)];
+    const intersect = ([x0, y0, x1, y1], [bx0, by0, bx1, by1]) =>
+      Math.max(0, Math.min(x1, bx1) - Math.max(x0, bx0)) * Math.max(0, Math.min(y1, by1) - Math.max(y0, by0));
+    const ownedBubbles = result.map(() => []);
+    if (!aggressive) {
+      // Extend the best-matching crop only, rather than duplicating the same bubble across panels.
+      for (const box of bubbles) {
+        const [bx0, by0, bx1, by1] = box;
+        const width = bx1 - bx0, height = by1 - by0, area = width * height;
+        if (width > height * 4 || height > width * 4) continue;
+        let owner = -1, largest = 0;
+        for (const [i, crop] of result.entries()) {
+          const overlap = intersect(crop, box);
+          if (overlap > largest) { owner = i; largest = overlap; }
+        }
+        if (owner < 0 || largest < area * .35) continue;
+        const [x0, y0, x1, y1] = result[owner];
+        if (area <= (x1 - x0) * (y1 - y0) * .30) ownedBubbles[owner].push(box);
+      }
+    }
+
+    return result.map((crop, index) => {
+      const [x0, y0, x1, y1] = crop;
+      for (const box of aggressive ? bubbles : ownedBubbles[index]) {
+        const [bx0, by0, bx1, by1] = box;
+        if (aggressive && intersect([x0, y0, x1, y1], box) < (bx1 - bx0) * (by1 - by0) * .2) continue;
+        crop[0] = Math.min(crop[0], bx0 - 2); crop[1] = Math.min(crop[1], by0 - 2);
+        crop[2] = Math.max(crop[2], bx1 + 2); crop[3] = Math.max(crop[3], by1 + 2);
+      }
+      const left = Math.floor(Math.max(0, crop[0]) * image.width / w);
+      const top = Math.floor(Math.max(0, crop[1]) * image.height / h);
+      const right = Math.ceil(Math.min(w, crop[2]) * image.width / w);
+      const bottom = Math.ceil(Math.min(h, crop[3]) * image.height / h);
+      return { x: left, y: top, w: right - left, h: bottom - top };
+    });
+  }
+
+  const screenBorder = 16;
+
+  function fitScale(crop, { width, height }, border = screenBorder) {
+    return Math.min((width - border) / crop.w, (height - border) / crop.h);
+  }
+
+  function enclosingCrop(a, b) {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }
+
+  function lightTextBoxes(image, crop) {
+    const w = Math.min(640, Math.ceil(crop.w)), scale = w / crop.w;
+    const h = Math.max(1, Math.round(crop.h * scale)), thumb = canvas(w, h);
+    const ctx = thumb.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const insetX = Math.floor(w * .06), insetY = Math.floor(h * .06);
+    const strokes = new Uint8Array(w * h), columns = new Uint16Array(w);
+    let dark = 0;
+    // On dark panels, short separated light strokes form lines without a surrounding bubble.
+    for (let y = insetY; y < h - insetY; y++) {
+      const row = y * w;
+      let ink = 0, runs = 0, streak = 0, longest = 0;
+      for (let x = insetX; x < w - insetX; x++) {
+        const shade = luminance(rgba, (row + x) * 4);
+        if (shade < 85) dark++;
+        if (shade < 145) {
+          streak = 0;
+          continue;
+        }
+        if (!streak) runs++;
+        longest = Math.max(longest, ++streak);
+        strokes[row + x] = 1;
+        ink++;
+      }
+      if (runs < 3 || ink < 4 || longest > w * .05) strokes.fill(0, row, row + w);
+      else for (let x = insetX; x < w - insetX; x++) columns[x] += strokes[row + x];
+    }
+    if (dark < (w - insetX * 2) * (h - insetY * 2) * .78) return [];
+
+    const bands = [];
+    for (let x = insetX; x < w - insetX; x++) {
+      if (columns[x] < 2) continue;
+      const band = bands.at(-1);
+      if (!band || x - band[1] > w * .035) bands.push([x, x + 1]);
+      else band[1] = x + 1;
+    }
+
+    return bands.flatMap(([start, end]) => {
+      const blocks = [];
+      let line;
+      function finishLine() {
+        if (!line) return;
+        const { x, y, right, bottom, ink } = line, height = bottom - y, width = right - x;
+        line = undefined;
+        if (height < 2 || height > w * .055 || width < height * 1.1 ||
+            ink < width * height * .09 || ink > width * height * .75) return;
+        const previous = blocks.at(-1);
+        if (previous && y - previous.bottom <= Math.max(previous.lineHeight, height) &&
+            Math.min(previous.right, right) > Math.max(previous.x, x)) {
+          previous.x = Math.min(previous.x, x);
+          previous.right = Math.max(previous.right, right);
+          previous.bottom = bottom;
+          previous.lineHeight = height;
+        } else blocks.push({ x, y, right, bottom, lineHeight: height });
+      }
+
+      for (let y = insetY; y < h - insetY; y++) {
+        let left = end, right = start, ink = 0;
+        for (let x = start; x < end; x++) {
+          if (!strokes[y * w + x]) continue;
+          left = Math.min(left, x);
+          right = x + 1;
+          ink++;
+        }
+        if (ink < 2) continue;
+        if (line && y - line.bottom > 1) finishLine();
+        if (!line) line = { x: left, y, right, bottom: y + 1, ink };
+        else {
+          line.x = Math.min(line.x, left);
+          line.right = Math.max(line.right, right);
+          line.bottom = y + 1;
+          line.ink += ink;
+        }
+      }
+      finishLine();
+      return blocks.map(({ x, y, right, bottom }) =>
+        [crop.x + x / scale, crop.y + y * crop.h / h, crop.x + right / scale, crop.y + bottom * crop.h / h]);
+    });
+  }
+
+  function splitEdges(crop, textBoxes, maxWidth) {
+    const leftEnd = crop.w * .55, rightStart = crop.w - leftEnd;
+    const padding = crop.w * .01;
+    const spans = [];
+    for (const box of textBoxes) {
+      const [x0, y0, x1, y1] = box;
+      if (x1 - x0 > (y1 - y0) * 16) continue;
+      const verticalOverlap = Math.min(y1, crop.y + crop.h) - Math.max(y0, crop.y);
+      if (verticalOverlap < (y1 - y0) * .75) continue;
+      const start = Math.max(0, x0 - crop.x - padding), end = Math.min(crop.w, x1 - crop.x + padding);
+      if (start < maxWidth && end > crop.w - maxWidth) spans.push({ start, end, box });
+    }
+
+    // Keep at least the usual overlap; extend either view only as far as a text box requires.
+    const starts = [rightStart, ...spans.map(({ start }) => start)
+      .filter(start => start < rightStart && crop.w - start <= maxWidth)];
+    const ends = [leftEnd, ...spans.map(({ end }) => end)
+      .filter(end => end > leftEnd && end <= maxWidth)];
+    let best = null;
+    for (const start of starts) {
+      for (const end of ends) {
+        const missed = spans.filter(box => box.start < start && box.end > end);
+        const cuts = spans.reduce((total, box) => total +
+          Number(box.start < start && start < box.end) + Number(box.start < end && end < box.end), 0);
+        const overlap = end - start;
+        if (!best || missed.length < best.missed.length ||
+            (missed.length === best.missed.length && (cuts < best.cuts || (cuts === best.cuts && overlap < best.overlap)))) {
+          best = { start, end, missed, cuts, overlap };
+        }
+      }
+    }
+    return best;
+  }
+
+  function textCloseUp(crop, boxes) {
+    const bounds = boxes.map(([x0, y0, x1, y1]) => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 })).reduce(enclosingCrop);
+    const limit = enclosingCrop(crop, bounds);
+    const padding = Math.max(crop.w * .02, Math.max(bounds.w, bounds.h) * .12);
+    const x = Math.max(limit.x, bounds.x - padding), y = Math.max(limit.y, bounds.y - padding);
+    const right = Math.min(limit.x + limit.w, bounds.x + bounds.w + padding);
+    const bottom = Math.min(limit.y + limit.h, bounds.y + bounds.h + padding);
+    return { x, y, w: right - x, h: bottom - y };
+  }
+
+  function wideViews(crop, size, image, rtl) {
+    if (!size || crop.w <= image.width * .55) return null;
+    const minScale = 1.2 * fitScale(crop, size);
+    // Fit still checks the full height so tall crops aren't split without a useful gain.
+    if (fitScale({ ...crop, w: crop.w * .55 }, size) < minScale) return null;
+    const textBoxes = pageTextBoxes.get(image) ?? scanPaper(image).textBoxes;
+    const edges = splitEdges(crop, textBoxes, (size.width - screenBorder) / minScale);
+    const left = { crop: { ...crop, w: edges.end }, side: 'left' };
+    const right = { crop: { ...crop, x: crop.x + edges.start, w: crop.w - edges.start }, side: 'right' };
+    const missed = edges.missed.map(({ box }) => box);
+    for (const box of lightTextBoxes(image, crop)) {
+      if (box[0] < right.crop.x && box[2] > crop.x + left.crop.w) missed.push(box);
+    }
+    const [first, last] = rtl ? [right, left] : [left, right];
+    return missed.length ? [first, { crop: textCloseUp(crop, missed), side: 'text' }, last] : [first, last];
+  }
+
+  function planScreens(boxes, { merge, size, split, image, rtl }) {
+    const splits = split ? boxes.map(crop => wideViews(crop, size, image, rtl)) : [];
+    const meanArea = boxes.reduce((total, { w, h }) => total + w * h, 0) / boxes.length;
+    const minArea = .55 * meanArea, maxArea = 1.35 * meanArea;
+    const result = [];
+    for (let first = 0; first < boxes.length;) {
+      if (splits[first]) {
+        result.push(...splits[first].map(view => ({ ...view, first, last: first })));
+        first++;
+        continue;
+      }
+      const anchor = boxes[first], scale = size ? fitScale(anchor, size) : 0;
+      let crop = anchor, bounds = anchor, last = first, border = screenBorder;
+      let canStack = Boolean(size), foundFit = false;
+      let covered = crop.w * crop.h, bestDifference = Infinity;
+      for (let end = first + 1; merge && end < boxes.length && !splits[end]; end++) {
+        const next = boxes[end], previous = boxes[end - 1];
+        const gap = next.y - (previous.y + previous.h);
+        const overlap = Math.min(previous.x + previous.w, next.x + next.w) - Math.max(previous.x, next.x);
+        if (gap < 0 || overlap <= 0) break;
+        const aligned = gap <= Math.min(previous.h, next.h) / 4 &&
+          overlap >= .75 * Math.min(previous.w, next.w);
+        bounds = enclosingCrop(bounds, next);
+        const { x, y, w, h } = bounds;
+        covered += next.w * next.h;
+        const boundsArea = bounds.w * bounds.h, difference = Math.abs(boundsArea - meanArea);
+        let fitBorder = screenBorder;
+        if (size && canStack) {
+          // A slight overhang can use the padding without shrinking the first panel.
+          const sidePadding = size.width - bounds.w * scale;
+          canStack = aligned && sidePadding >= screenBorder / 2 &&
+            bounds.h * scale <= size.height - screenBorder;
+          if (canStack) fitBorder = Math.min(screenBorder, sidePadding);
+        }
+        if (!canStack) {
+          if (foundFit || boundsArea > maxArea) break;
+          if (boundsArea < minArea || difference > bestDifference) continue;
+          const minCoverage = end === first + 1 && aligned ? .5 : 2 / 3;
+          if (covered < minCoverage * boundsArea) continue;
+        }
+        // A combined crop must not reveal a panel that belongs to a different screen.
+        if (boxes.some((box, i) => (i < first || i > end) &&
+          box.x < x + w && box.x + box.w > x && box.y < y + h && box.y + box.h > y)) continue;
+        crop = bounds;
+        last = end;
+        border = fitBorder;
+        foundFit = canStack;
+        bestDifference = difference;
+      }
+      result.push({ crop, first, last, border });
+      first = last + 1;
+    }
+    return result;
+  }
+
+  function addPageOverview(planned, image) {
+    if (!pageOverview.checked || (planned.length === 1 &&
+        planned[0].crop.x === 0 && planned[0].crop.y === 0 &&
+        planned[0].crop.w === image.width && planned[0].crop.h === image.height)) return planned;
+    return [{ crop: wholePage(image), first: 0, last: 0, side: 'overview' }, ...planned];
+  }
+
+  function readingSize(size, turn) {
+    return size && turn ? { width: size.height, height: size.width } : size;
+  }
+
+  function rotateContext(ctx, turn) {
+    if (turn > 0) ctx.transform(0, 1, -1, 0, ctx.canvas.width, 0);
+    else ctx.transform(0, -1, 1, 0, 0, ctx.canvas.height);
+  }
+
+  function luminance(rgba, i) {
+    return rgba[i] * .299 + rgba[i + 1] * .587 + rgba[i + 2] * .114;
+  }
+
+  function dither({ width, height, data }) {
+    const shades = new Uint8ClampedArray(width * height);
+    for (let k = 0; k < shades.length; k++) shades[k] = luminance(data, k * 4);
+    const ink = 16, paper = 239;
+    let row = new Float32Array(width + 2), next = new Float32Array(width + 2);
+    // Alternate direction to avoid dragging the quantization error toward one side of the image.
+    for (let y = 0; y < height; y++) {
+      const top = Math.max(0, y - 1), bottom = Math.min(height - 1, y + 1);
+      const step = y % 2 ? -1 : 1;
+      for (let x = step > 0 ? 0 : width - 1; x >= 0 && x < width; x += step) {
+        const k = y * width + x, i = k * 4, j = x + 1;
+        const shade = shades[k];
+        let hard = shade <= ink || shade >= paper;
+        if (!hard) {
+          // Threshold antialiased edges where dark ink and light paper meet, rather than dotting the strokes.
+          const left = Math.max(0, x - 1), right = Math.min(width - 1, x + 1);
+          let dark = false, light = false;
+          for (let yy = top; yy <= bottom && !(dark && light); yy++) {
+            for (let xx = left; xx <= right; xx++) {
+              const neighbor = shades[yy * width + xx];
+              dark ||= neighbor <= ink;
+              light ||= neighbor >= paper;
+            }
+          }
+          hard = dark && light;
+        }
+        const gray = hard ? shade : shade + row[j];
+        const mono = gray >= 128 ? 255 : 0;
+        data[i] = data[i + 1] = data[i + 2] = mono;
+        if (hard) continue;
+        const error = (gray - mono) / 16;
+        row[j + step] += 7 * error;
+        next[j - step] += 3 * error;
+        next[j] += 5 * error;
+        next[j + step] += error;
+      }
+      [row, next] = [next, row];
+      next.fill(0);
+    }
+  }
+
+  function renderPanel(image, crop, ctx, border = screenBorder, turn = 0, tone = 'mono') {
+    const { width, height } = ctx.canvas;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    const layout = readingSize(ctx.canvas, turn);
+    const scale = fitScale(crop, layout, border);
+    const w = Math.max(1, Math.round(crop.w * scale)), h = Math.max(1, Math.round(crop.h * scale));
+    if (turn) {
+      ctx.save();
+      rotateContext(ctx, turn);
+    }
+    ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h,
+      Math.floor((layout.width - w) / 2), Math.floor((layout.height - h) / 2), w, h);
+    if (turn) ctx.restore();
+    const pixels = ctx.getImageData(0, 0, width, height);
+    if (tone === 'mono') dither(pixels);
+    else if (tone === 'gray') {
+      const rgba = pixels.data;
+      for (let i = 0; i < rgba.length; i += 4) {
+        rgba[i] = rgba[i + 1] = rgba[i + 2] = luminance(rgba, i);
+      }
+    }
+    return pixels;
+  }
+
+  function cropBetween(start, end, ratio) {
+    const left = end.x < start.x, up = end.y < start.y;
+    let w = Math.abs(start.x - end.x), h = Math.abs(start.y - end.y);
+    if (ratio !== undefined) {
+      const maxWidth = left ? start.x : source.width - start.x;
+      const maxHeight = up ? start.y : source.height - start.y;
+      // Project onto the fixed-ratio diagonal, then cap it at the nearest page edge.
+      h = Math.min((w * ratio + h) / (ratio * ratio + 1), maxWidth / ratio, maxHeight);
+      w = h * ratio;
+    }
+    return { x: left ? start.x - w : start.x, y: up ? start.y - h : start.y, w, h };
+  }
+
+  function corners({ x, y, w, h }) {
+    return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  }
+
+  function moveCrop(crop, dx, dy) {
+    return {
+      ...crop,
+      x: Math.max(0, Math.min(source.width - crop.w, crop.x + dx)),
+      y: Math.max(0, Math.min(source.height - crop.h, crop.y + dy))
+    };
+  }
+
+  function dragCrop({ mode, start, end, crop, corner, anchor, ratio }) {
+    if (mode === 'add') return cropBetween(start, end, ratio);
+    const dx = end.x - start.x, dy = end.y - start.y;
+    if (mode === 'move') return moveCrop(crop, dx, dy);
+    const x = Math.min(source.width, Math.max(0, corner.x + dx));
+    const y = Math.min(source.height, Math.max(0, corner.y + dy));
+    return cropBetween(anchor, {
+      x: corner.x < anchor.x ? Math.min(x, anchor.x) : Math.max(x, anchor.x),
+      y: corner.y < anchor.y ? Math.min(y, anchor.y) : Math.max(y, anchor.y)
+    }, ratio);
+  }
+
+  function hitTile({ x, y }) {
+    const contains = crop => x >= crop.x && x <= crop.x + crop.w && y >= crop.y && y <= crop.y + crop.h;
+    if (!mergeSelection && editCrops.checked && selected >= 0 && contains(crops[selected])) return selected;
+    return visiblePanels.findLastIndex(({ crop }) => contains(crop));
+  }
+
+  function paintCropOutline(ctx, { x, y, w, h }, number, unit, color) {
+    ctx.fillStyle = ctx.strokeStyle = color;
+    ctx.strokeRect(x, y, w, h);
+    const label = String(number), inset = 4 * unit;
+    ctx.fillRect(x, y, ctx.measureText(label).width + 2 * inset, 21 * unit);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x + inset, y + 10 * unit);
+  }
+
+  function paintPage() {
+    const ctx = pageCanvas.getContext('2d');
+    ctx.drawImage(source, 0, 0);
+    const pending = drag && dragCrop(drag);
+    const unit = pageCanvas.width / Math.max(1, pageCanvas.getBoundingClientRect().width);
+    ctx.lineWidth = 2 * unit;
+    const screen = screens[selectedScreenIndex()];
+    if (!showingScreens() && !mergeSelection && !drag && screen && screen.first !== screen.last) {
+      const { x, y, w, h } = screen.crop;
+      ctx.save();
+      ctx.strokeStyle = '#a64816';
+      ctx.setLineDash([6 * unit, 4 * unit]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+    ctx.font = `bold ${14 * unit}px system-ui`;
+    ctx.textBaseline = 'middle';
+    const tile = selectedTile();
+    visiblePanels.forEach(({ crop: original, first }, i) => {
+      const crop = drag?.index === first && drag.crop === original ? pending : original;
+      const highlighted = mergeSelection ? mergeSelection.has(first) : i === tile;
+      paintCropOutline(ctx, crop, i + 1, unit, highlighted ? '#a64816' : '#216348');
+    });
+    if (editCrops.checked && selected >= 0 && !mergeSelection) {
+      const box = drag?.index === selected ? pending : crops[selected];
+      for (const { x, y } of corners(box)) {
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = '#a64816';
+        ctx.fillRect(x - 4 * unit, y - 4 * unit, 8 * unit, 8 * unit);
+        ctx.strokeRect(x - 4 * unit, y - 4 * unit, 8 * unit, 8 * unit);
+      }
+    }
+    if (drag?.mode === 'add') {
+      ctx.strokeStyle = '#a64816';
+      ctx.strokeRect(pending.x, pending.y, pending.w, pending.h);
+    }
+  }
+
+  function dimensions() {
+    if (resolution.value !== 'custom') {
+      const [width, height] = resolution.value.split('x').map(Number);
+      return { width, height };
+    }
+    if ([outputWidth, outputHeight].some(input => !input.value || !input.validity.valid)) return null;
+    return { width: outputWidth.valueAsNumber, height: outputHeight.valueAsNumber };
+  }
+
+  function readerTurn() {
+    // Exported pixels rotate opposite to the physical reader.
+    return orientation.value === 'left' ? 1 : orientation.value === 'right' ? -1 : 0;
+  }
+
+  function outputTone() {
+    return format.value === 'xtc' ? 'mono' : format.value === 'xtch' ? 'gray' : color.checked ? 'color' : 'gray';
+  }
+
+  function renderReadingPreview(ctx, crop, size, border, turn, tone) {
+    const layout = readingSize(size, turn);
+    ctx.canvas.width = layout.width;
+    ctx.canvas.height = layout.height;
+    if (!turn) {
+      ctx.putImageData(renderPanel(source, crop, ctx, border, 0, tone), 0, 0);
+      return;
+    }
+
+    const raster = rotatedPreviewContext;
+    raster.canvas.width = size.width;
+    raster.canvas.height = size.height;
+    raster.putImageData(renderPanel(source, crop, raster, border, turn, tone), 0, 0);
+    ctx.save();
+    rotateContext(ctx, -turn);
+    ctx.drawImage(raster.canvas, 0, 0);
+    ctx.restore();
+  }
+
+  function drawPreview() {
+    const size = dimensions();
+    const index = selectedScreenIndex();
+    const screen = screens[index], info = $('screen-info');
+    const editingSplit = Boolean(screen?.side && screen.side !== 'overview' && editCrops.checked);
+    preview.hidden = !screen || !size;
+    info.hidden = preview.hidden || (!screen.side && (!combine.checked || showingScreens()));
+    if (preview.hidden) return;
+    if (!info.hidden) {
+      if (screen.side === 'overview') info.textContent = `Screen ${index + 1} of ${screens.length} on this page · Whole-page overview`;
+      else if (editingSplit) {
+        const hasText = screens.some(view => view.first === selected && view.side === 'text');
+        info.textContent = `Panel ${selected + 1} exports as two overlapping views${hasText ? ' and a text close-up' : ''}.`;
+      } else if (screen.side === 'text') info.textContent = `Panel ${screen.first + 1} · Text close-up`;
+      else if (screen.side) info.textContent = `Panel ${screen.first + 1} · ${screen.side === 'left' ? 'Left' : 'Right'} view (overlaps the other view)`;
+      else {
+        const panels = screen.first === screen.last ? `Panel ${screen.first + 1}` : `Panels ${screen.first + 1}–${screen.last + 1}`;
+        info.textContent = `Screen ${index + 1} of ${screens.length} on this page · ${panels}`;
+      }
+    }
+    const turn = readerTurn();
+    renderReadingPreview(previewContext, editingSplit ? crops[selected] : screen.crop, size, screen.border, turn, outputTone());
+    preview.classList.toggle('landscape', Boolean(turn) && preview.width > preview.height);
+  }
+
+  function selectPanel(index, side) {
+    selected = index;
+    selectedSide = side;
+    const tileIndex = selectedTile(), label = showingScreens() ? 'Screen' : 'Panel';
+    for (const [i, tile] of Array.from(gallery.children).entries()) {
+      tile.lastElementChild.setAttribute('aria-pressed', mergeSelection ? mergeSelection.has(i) : i === tileIndex);
+    }
+    panelActions.hidden = tileIndex < 0 || showingScreens() || Boolean(mergeSelection);
+    $('selection').textContent = mergeSelection
+      ? `${mergeSelection.size} selected for merge`
+      : tileIndex < 0 ? '' : `${label} ${tileIndex + 1} of ${visiblePanels.length}`;
+    $('crop-help').textContent = mergeSelection
+      ? 'Click crops on the page or in the thumbnails to add or remove them. Select at least two to merge.'
+      : editCrops.checked
+        ? 'Drag a crop to move it or drag a corner to resize it. Arrow keys move the selected crop (Shift: 10 pixels), Delete removes it, and Ctrl+Z undoes a crop edit. Choose Start merge to join crops.'
+        : `Click a numbered ${showingScreens() ? 'screen' : 'crop'} to select it, or drag to add a crop.`;
+    const tile = gallery.children[tileIndex];
+    if (tile) {
+      const strip = gallery.getBoundingClientRect(), item = tile.getBoundingClientRect();
+      const delta = item.left - strip.left - 4;
+      const overflow = item.right - strip.right + 4;
+      if (delta < 0 || overflow > 0) gallery.scrollBy({ left: delta < 0 ? delta : overflow });
+    }
+    if (panelActions.hidden) gallery.after(panelActions);
+    else if (panelActions.parentElement !== tile) tile.prepend(panelActions);
+    drawPreview();
+    paintPage();
+    controls();
+  }
+
+  function chooseTile({ first, side }) {
+    if (mergeSelection && !mergeSelection.delete(first)) mergeSelection.add(first);
+    selectPanel(first, side);
+  }
+
+  function updatePanels() {
+    const output = dimensions(), turn = readerTurn(), tone = outputTone();
+    screens = addPageOverview(planScreens(crops, {
+      merge: combine.checked, size: readingSize(output, turn), split: splitWide.checked,
+      image: source, rtl: direction.value === 'rtl'
+    }), source);
+    const showScreens = showingScreens(), label = showScreens ? 'Screen' : 'Panel';
+    visiblePanels = showScreens ? screens : crops.map((crop, i) => ({ crop, first: i, last: i }));
+    gallery.setAttribute('aria-label', `${label}s in export order, scroll horizontally`);
+    pageCanvas.setAttribute('aria-label', `Source page with numbered ${showScreens ? 'screens' : 'panel crops'}`);
+    pageCanvas.tabIndex = editCrops.checked ? 0 : -1;
+    const toneLabel = { mono: 'Black-and-white', gray: 'Grayscale', color: 'Color' }[tone];
+    preview.setAttribute('aria-label', `${toneLabel} preview of the selected ${label.toLowerCase()}`);
+    $('prev-panel').setAttribute('aria-label', `Previous ${label.toLowerCase()}`);
+    $('next-panel').setAttribute('aria-label', `Next ${label.toLowerCase()}`);
+    const size = output ?? { width: 480, height: 800 };
+    const scale = 112 / Math.max(size.width, size.height);
+    const thumbSize = { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+    gallery.replaceChildren(...visiblePanels.map((view, i) => {
+      const { crop, side, border = screenBorder } = view;
+      const tile = document.createElement('div'), button = document.createElement('button');
+      tile.className = 'panel-tile';
+      const thumb = canvas(1, 1);
+      const ctx = thumb.getContext('2d', { willReadFrequently: true });
+      renderReadingPreview(ctx, crop, thumbSize, border * scale, turn, tone);
+      const viewLabel = { left: 'Left', right: 'Right', text: 'Text close-up', overview: 'Whole page' }[side];
+      button.append(thumb, `${label} ${i + 1}${viewLabel ? ` · ${viewLabel}` : ''}`);
+      button.onclick = () => chooseTile(view);
+      tile.append(button);
+      return tile;
+    }));
+    $('hint').textContent = !crops.length ? 'Draw at least one crop before exporting.' :
+      showScreens ? 'These are the exported screens. Turn on Edit crops to change individual panels.' :
+      edits.has(pageIndex) ? `${crops.length} crop(s). Your edits are kept while this book is open.` :
+      crops.length === 1 ? 'No clear panel gaps found. Review the page and draw crops if needed.' :
+      `${crops.length} crops found. Check the boundaries and reading order.`;
+    selectPanel(selected, showingScreens() ? selectedSide ?? (pageOverview.checked ? 'overview' : undefined) : undefined);
+  }
+
+  function setCrops(next, index = 0) {
+    splitStatus.textContent = '';
+    mergeSelection = null;
+    selectedSide = undefined;
+    crops = next;
+    selected = next.length ? Math.max(0, Math.min(index, next.length - 1)) : -1;
+    updatePanels();
+  }
+
+  function rememberCrops() {
+    const history = cropHistory.get(pageIndex) ?? [];
+    history.push({ edit: edits.get(pageIndex), selected });
+    cropHistory.set(pageIndex, history);
+  }
+
+  function saveCrops(next, index = 0) {
+    rememberCrops();
+    edits.set(pageIndex, next);
+    setCrops(next, index);
+  }
+
+  async function showPage(index) {
+    status(`Opening source page ${index + 1} of ${book.count}…`);
+    const image = await book.render(index);
+    const boxes = edits.get(index) ?? detect(image, direction.value === 'rtl');
+    source = image;
+    pageIndex = index;
+    pageInput.value = String(index);
+    pageCanvas.width = image.width;
+    pageCanvas.height = image.height;
+    $('editor').hidden = false;
+    setCrops(boxes);
+    status(`${book.name} — source page ${index + 1} of ${book.count}.`);
+  }
+
+  function point(event) {
+    const rect = pageCanvas.getBoundingClientRect();
+    return {
+      x: Math.min(source.width, Math.max(0, Math.round((event.clientX - rect.left) * source.width / rect.width))),
+      y: Math.min(source.height, Math.max(0, Math.round((event.clientY - rect.top) * source.height / rect.height)))
+    };
+  }
+
+  function encodePage(pixels) {
+    const { width, height, data } = pixels, stride = Math.ceil(width / 8);
+    const bitmap = new Uint8Array(22 + stride * height);
+    const header = new DataView(bitmap.buffer);
+    header.setUint32(0, 0x00475458, true); // XTG: row-major, most significant bit first, 1 = white.
+    header.setUint16(4, width, true);
+    header.setUint16(6, height, true);
+    header.setUint32(10, bitmap.length - 22, true);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4]) bitmap[22 + y * stride + (x >> 3)] |= 0x80 >> (x & 7);
+      }
+    }
+    return bitmap;
+  }
+
+  function encodeXtchPage(pixels) {
+    const { width, height, data } = pixels;
+    const colBytes = Math.ceil(height / 8);
+    const planeSize = width * colBytes;
+    const bitmap = new Uint8Array(22 + planeSize * 2);
+    const header = new DataView(bitmap.buffer);
+    header.setUint32(0, 0x00485458, true); // XTH: two bit planes, 2-bit grayscale.
+    header.setUint16(4, width, true);
+    header.setUint16(6, height, true);
+    header.setUint32(10, planeSize * 2, true);
+
+    const plane1 = 22;
+    const plane2 = 22 + planeSize;
+    for (let y = 0; y < height; y++) {
+      const byteInCol = y >> 3;
+      const bitInByte = 7 - (y & 7);
+      for (let x = 0; x < width; x++) {
+        const gray = data[(y * width + x) * 4];
+        const luminance = gray;
+        let value;
+        if (luminance < 43) value = 3;
+        else if (luminance < 128) value = 1;
+        else if (luminance < 213) value = 2;
+        else value = 0;
+        const colIndex = width - 1 - x;
+        const offset = colIndex * colBytes + byteInCol;
+        if (value & 2) bitmap[plane1 + offset] |= 1 << bitInByte;
+        if (value & 1) bitmap[plane2 + offset] |= 1 << bitInByte;
+      }
+    }
+    return bitmap;
+  }
+
+  function makeXtc(pages, { width, height }, extension) {
+    const header = new DataView(new ArrayBuffer(56));
+    const table = new DataView(new ArrayBuffer(pages.length * 16));
+    let offset = header.byteLength + table.byteLength;
+    header.setUint32(0, extension === 'xtch' ? 0x48435458 : 0x00435458, true);
+    header.setUint16(4, 0x0100, true);
+    header.setUint16(6, pages.length, true);
+    header.setBigUint64(24, BigInt(header.byteLength), true);
+    header.setBigUint64(32, BigInt(offset), true);
+    pages.forEach((page, i) => {
+      table.setBigUint64(i * 16, BigInt(offset), true);
+      table.setUint32(i * 16 + 8, page.length, true);
+      table.setUint16(i * 16 + 12, width, true);
+      table.setUint16(i * 16 + 14, height, true);
+      offset += page.length;
+    });
+    // Panel order is baked into the index; leave reader navigation at its normal setting.
+    return new Blob([header.buffer, table.buffer, ...pages], { type: 'application/octet-stream' });
+  }
+
+  function png(canvas) {
+    return new Promise((resolve, reject) => canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('Could not encode the panel as PNG.'));
+    }, 'image/png'));
+  }
+
+  function escapeXml(text) {
+    return text.replace(/[<>&"']/g, char => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]);
+  }
+
+  function finishEpub(zip, title, screens, rtl) {
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>';
+    zip.file('META-INF/container.xml', `${xml}<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`);
+    const manifest = screens.map((id, i) => `<item id="page${i}" href="${id}.xhtml" media-type="application/xhtml+xml"/><item id="image${i}" href="${id}.png" media-type="image/png"/>`).join('');
+    const spine = screens.map((_, i) => `<itemref idref="page${i}"/>`).join('');
+    const safeTitle = escapeXml(title), identifier = `urn:uuid:${crypto.randomUUID()}`;
+    zip.file('book.opf', `${xml}<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">${identifier}</dc:identifier><dc:title>${safeTitle}</dc:title><dc:language>und</dc:language><meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${manifest}</manifest><spine page-progression-direction="${rtl ? 'rtl' : 'ltr'}">${spine}</spine></package>`);
+    const links = screens.map((id, i) => `<li><a href="${id}.xhtml">Screen ${i + 1}</a></li>`).join('');
+    zip.file('nav.xhtml', `${xml}<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${safeTitle}</title></head><body><nav epub:type="toc" id="toc"><h1>Panels</h1><ol>${links}</ol></nav></body></html>`);
+    for (const [i, id] of screens.entries()) {
+      zip.file(`${id}.xhtml`, `${xml}<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Screen ${i + 1}</title></head><body style="margin:0;text-align:center"><img src="${id}.png" alt="Manga panel ${i + 1}" style="max-width:100%;max-height:100vh;width:auto;height:auto"/></body></html>`);
+    }
+  }
+
+  function download(blob, name) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+  }
+
+  function loadFiles(files) {
+    if (busy || !files.length) return;
+    run(async () => {
+      $('editor').hidden = $('export-section').hidden = $('source-ready').hidden = true;
+      exportStatus('');
+      source = undefined;
+      edits.clear();
+      cropHistory.clear();
+      status('Opening files…');
+      await book?.close?.();
+      book = undefined;
+      book = await openBook(files);
+      pageInput.replaceChildren(...Array.from({ length: book.count }, (_, i) => new Option(`${i + 1} / ${book.count}`, String(i))));
+      await showPage(0);
+      const name = files.length === 1 ? book.name : `${files.length} image files`;
+      $('source-summary').textContent = `Loaded: ${name} · ${book.count} ${book.count === 1 ? 'page' : 'pages'}`;
+      $('source-ready').hidden = $('export-section').hidden = false;
+    });
+  }
+
+  chooseFiles.onclick = () => filesInput.click();
+  filesInput.addEventListener('change', () => {
+    const files = Array.from(filesInput.files);
+    filesInput.value = '';
+    loadFiles(files);
+  });
+
+  const draggingFiles = event => event.dataTransfer?.types.includes('Files');
+  let dropDepth = 0;
+  dropZone.addEventListener('dragenter', event => {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    dropDepth++;
+    dropZone.classList.toggle('drag-over', !busy);
+  });
+  dropZone.addEventListener('dragleave', () => {
+    dropDepth = Math.max(0, dropDepth - 1);
+    if (!dropDepth) dropZone.classList.remove('drag-over');
+  });
+  document.addEventListener('dragover', event => {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = !busy && dropZone.contains(event.target) ? 'copy' : 'none';
+  });
+  document.addEventListener('drop', event => {
+    if (!draggingFiles(event)) return;
+    event.preventDefault();
+    dropDepth = 0;
+    dropZone.classList.remove('drag-over');
+    if (dropZone.contains(event.target)) loadFiles(Array.from(event.dataTransfer.files));
+  });
+
+  function navigate(index) {
+    if (busy) return;
+    pageInput.value = String(pageIndex);
+    run(() => showPage(index));
+  }
+  $('prev').onclick = () => navigate(pageIndex - 1);
+  $('next').onclick = () => navigate(pageIndex + 1);
+  function stepPanel(delta) {
+    const tile = visiblePanels[selectedTile() + delta];
+    if (tile) selectPanel(tile.first, tile.side);
+  }
+  $('prev-panel').onclick = () => stepPanel(-1);
+  $('next-panel').onclick = () => stepPanel(1);
+  pageInput.onchange = () => navigate(Number(pageInput.value));
+  function updateOutput() {
+    $('custom').hidden = resolution.value !== 'custom';
+    const nativeFormat = format.value === 'xtc' || format.value === 'xtch';
+    $('color-option').hidden = nativeFormat;
+    color.disabled = busy || nativeFormat;
+    $('export').textContent = `Download ${format.value.toUpperCase()}`;
+    $('format-hint').textContent = {
+      xtc: 'XTC is 1-bit black-and-white and requires CrossPoint or another compatible firmware. For grayscale or color, choose EPUB, CBZ, or PDF if your reader supports it.',
+      xtch: 'XTCH is 2-bit grayscale (four gray levels) and requires CrossPoint or firmware that supports XTCH. It preserves more shading than 1-bit XTC.',
+      epub: 'One image per reading section. Your EPUB reader may add margins or resize images.',
+      cbz: 'Numbered PNG screens in a comic archive. Requires a CBZ reader.',
+      pdf: 'One image per PDF page. Requires a PDF reader.'
+    }[format.value];
+  }
+  resolution.onchange = () => {
+    updateOutput();
+    if (source) updatePanels();
+  };
+  outputWidth.oninput = outputHeight.oninput = () => {
+    if (source) updatePanels();
+  };
+  format.onchange = () => {
+    updateOutput();
+    if (source) updatePanels();
+  };
+  orientation.onchange = color.onchange = () => {
+    if (source) updatePanels();
+  };
+  combine.onchange = splitWide.onchange = pageOverview.onchange = () => {
+    if (source) updatePanels();
+  };
+  updateOutput();
+  direction.onchange = () => {
+    if (!source) return;
+    if (!edits.has(pageIndex)) setCrops(detect(source, direction.value === 'rtl'));
+    else if (splitWide.checked) updatePanels();
+  };
+  $('auto').onclick = () => {
+    if (edits.has(pageIndex)) rememberCrops();
+    edits.delete(pageIndex);
+    setCrops(detect(source, direction.value === 'rtl'));
+  };
+  splitDialog.onkeydown = event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    splitDialog.close();
+  };
+  $('extra-splits').onclick = () => {
+    const next = detect(source, direction.value === 'rtl', true);
+    if (next.length < 2 || next.length <= crops.length) {
+      splitStatus.textContent = 'No extra panels found. Your current crops were kept.';
+      return;
+    }
+
+    splitStatus.textContent = '';
+    $('split-count').textContent = `Crops on this page: ${crops.length} → ${next.length}`;
+    splitPreview.width = source.width;
+    splitPreview.height = source.height;
+    splitDialog.querySelector('form').onsubmit = event => {
+      if (event.submitter?.value !== 'apply') return;
+      saveCrops(next);
+      splitStatus.textContent = `Applied ${next.length} crops. Review them before exporting.`;
+    };
+    splitDialog.showModal();
+    const ctx = splitPreview.getContext('2d');
+    const unit = splitPreview.width / Math.max(1, splitPreview.getBoundingClientRect().width);
+    ctx.drawImage(source, 0, 0);
+    ctx.lineWidth = 2 * unit;
+    ctx.font = `bold ${14 * unit}px system-ui`;
+    ctx.textBaseline = 'middle';
+    next.forEach((crop, i) => paintCropOutline(ctx, crop, i + 1, unit, '#216348'));
+  };
+  $('whole').onclick = () => saveCrops([wholePage(source)]);
+  $('clear').onclick = () => saveCrops([]);
+  $('merge-crops').onclick = () => {
+    if (!mergeSelection) {
+      mergeSelection = new Set([selected]);
+      selectPanel(selected);
+      gallery.children[selected].lastElementChild.focus({ preventScroll: true });
+      return;
+    }
+    const first = crops.findIndex((_, i) => mergeSelection.has(i));
+    const count = mergeSelection.size;
+    const merged = crops.filter((_, i) => mergeSelection.has(i)).reduce(enclosingCrop);
+    const next = crops.filter((_, i) => i === first || !mergeSelection.has(i));
+    next[first] = merged;
+    saveCrops(next, first);
+    gallery.children[first].lastElementChild.focus({ preventScroll: true });
+    status(`Merged ${count} panels on source page ${pageIndex + 1} of ${book.count}.`);
+  };
+  $('cancel-merge').onclick = () => {
+    mergeSelection = null;
+    selectPanel(selected);
+    $('merge-crops').focus({ preventScroll: true });
+  };
+  function deleteSelectedCrop() {
+    saveCrops(crops.filter((_, i) => i !== selected), Math.min(selected, crops.length - 2));
+  }
+  $('delete-crop').onclick = () => {
+    deleteSelectedCrop();
+    if (selected < 0) editCrops.focus({ preventScroll: true });
+  };
+  $('remove').onclick = () => {
+    deleteSelectedCrop();
+    (gallery.children[selected]?.lastElementChild ?? $('auto')).focus({ preventScroll: true });
+  };
+  function move(delta) {
+    const next = crops.slice(), from = selected, index = from + delta;
+    [next[index], next[from]] = [next[from], next[index]];
+    saveCrops(next, index);
+    const moved = gallery.children[index], neighbor = gallery.children[from];
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const distance = neighbor.offsetLeft - moved.offsetLeft;
+      moved.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], 180);
+      neighbor.animate([{ transform: `translateX(${-distance}px)` }, { transform: 'none' }], 180);
+    }
+    const arrow = $(delta < 0 ? 'earlier' : 'later');
+    (arrow.disabled ? moved.lastElementChild : arrow).focus({ preventScroll: true });
+  }
+  $('earlier').onclick = () => move(-1);
+  $('later').onclick = () => move(1);
+  editCrops.onchange = () => {
+    drag = undefined;
+    mergeSelection = null;
+    pageCanvas.classList.toggle('editing', editCrops.checked);
+    if (source) updatePanels();
+  };
+
+  document.addEventListener('keydown', event => {
+    if (!source || busy || drag || splitDialog.open || event.altKey || event.shiftKey || event.isComposing ||
+        !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z' ||
+        (event.target instanceof Element &&
+          event.target.closest('input:not([type="checkbox"]), textarea, [contenteditable]'))) return;
+    const history = cropHistory.get(pageIndex);
+    if (!history?.length) return;
+    event.preventDefault();
+    const restoreFocus = gallery.contains(document.activeElement);
+    const { edit, selected: previous } = history.pop();
+    if (!history.length) cropHistory.delete(pageIndex);
+    if (edit) edits.set(pageIndex, edit);
+    else edits.delete(pageIndex);
+    setCrops(edit ?? detect(source, direction.value === 'rtl'), previous);
+    if (restoreFocus) (gallery.children[selectedTile()]?.lastElementChild ?? $('auto')).focus({ preventScroll: true });
+    status(`Undid crop edit on source page ${pageIndex + 1} of ${book.count}.`);
+  });
+
+  $('editor').addEventListener('keydown', event => {
+    if (!editCrops.checked || busy || drag || mergeSelection || selected < 0 ||
+      event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const fromCanvas = event.target === pageCanvas;
+    if (!fromCanvas && event.target !== gallery.children[selected]?.lastElementChild) return;
+
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      if (event.repeat) return;
+      const number = selected + 1;
+      deleteSelectedCrop();
+      status(`Deleted panel ${number} on source page ${pageIndex + 1} of ${book.count}.`);
+    } else {
+      const axis = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(event.key);
+      if (axis < 0) return;
+      event.preventDefault();
+      const step = (event.shiftKey ? 10 : 1) * (axis % 2 ? 1 : -1);
+      const crop = crops[selected], moved = moveCrop(crop, axis < 2 ? step : 0, axis >= 2 ? step : 0);
+      if (moved.x === crop.x && moved.y === crop.y) return;
+      const next = crops.slice();
+      next[selected] = moved;
+      saveCrops(next, selected);
+    }
+
+    if (!fromCanvas) (gallery.children[selected]?.lastElementChild ?? pageCanvas).focus({ preventScroll: true });
+  });
+
+  pageCanvas.onpointerdown = event => {
+    if (busy || drag || event.button !== 0) return;
+    const start = point(event), id = event.pointerId;
+    if (mergeSelection) {
+      const index = hitTile(start);
+      if (index >= 0) {
+        pageCanvas.focus({ preventScroll: true });
+        chooseTile(visiblePanels[index]);
+      }
+      return;
+    }
+    const handles = editCrops.checked && selected >= 0 ? corners(crops[selected]) : [];
+    const radius = 10 * source.width / pageCanvas.getBoundingClientRect().width;
+    let handle = -1, nearest = radius;
+    handles.forEach(({ x, y }, i) => {
+      const distance = Math.hypot(start.x - x, start.y - y);
+      if (distance <= nearest) {
+        handle = i;
+        nearest = distance;
+      }
+    });
+    if (editCrops.checked && handle < 0) {
+      const index = hitTile(start);
+      if (index < 0) return;
+      pageCanvas.focus({ preventScroll: true });
+      selectPanel(index);
+      drag = { mode: 'move', index, crop: crops[index], start, end: start, id };
+      pageCanvas.setPointerCapture(id);
+      return;
+    }
+    const size = readingSize(dimensions(), readerTurn());
+    if (lockRatio.checked && !size) {
+      status('Enter a valid screen size before drawing or resizing a locked crop.', true);
+      return;
+    }
+    const ratio = lockRatio.checked ? size.width / size.height : undefined;
+    drag = { mode: 'add', start, end: start, ratio, id };
+    if (handle >= 0) {
+      drag = { ...drag, mode: 'resize', index: selected, crop: crops[selected],
+               corner: handles[handle], anchor: handles[(handle + 2) % 4] };
+    }
+    pageCanvas.setPointerCapture(id);
+  };
+  pageCanvas.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag.end = point(event);
+    paintPage();
+  };
+  pageCanvas.onpointerup = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag.end = point(event);
+    const crop = dragCrop(drag), { start, end, mode, index, crop: original } = drag;
+    drag = undefined;
+    if (busy) return;
+    const display = pageCanvas.getBoundingClientRect();
+    const scale = display.width / source.width;
+    const largeEnough = crop.w * scale >= 5 && crop.h * scale >= 5;
+    if (mode !== 'add') {
+      const changed = Math.hypot(end.x - start.x, end.y - start.y) * scale >= 3;
+      if (changed && largeEnough && crops[index] === original) {
+        const next = crops.slice();
+        next[index] = crop;
+        saveCrops(next, index);
+        status(`Updated panel ${index + 1} on source page ${pageIndex + 1} of ${book.count}.`);
+        return;
+      }
+    } else if (largeEnough) {
+      saveCrops([...crops, crop], crops.length);
+      status(`Added panel ${crops.length} on source page ${pageIndex + 1} of ${book.count}.`);
+      return;
+    } else {
+      const hit = hitTile(end);
+      if (hit >= 0) {
+        chooseTile(visiblePanels[hit]);
+        return;
+      }
+    }
+    paintPage();
+  };
+  pageCanvas.onlostpointercapture = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    if (source) paintPage();
+  };
+
+  $('export').onclick = () => run(async () => {
+    const size = dimensions();
+    if (!size) throw new Error('Enter a whole number from 64 to 2400 for both width and height.');
+    for (const [index, boxes] of edits) {
+      if (!boxes.length) throw new Error(`Source page ${index + 1} has no crops. Draw a crop or choose Use whole page.`);
+    }
+    const turn = readerTurn(), layout = readingSize(size, turn), tone = outputTone();
+    const extension = format.value, title = book.name.replace(/\.[^.]+$/, '');
+    const pages = [], screenFiles = [];
+    let zip, pdf, count = 0;
+    exportStatus(`Preparing ${extension.toUpperCase()} export…`);
+    if (extension === 'pdf') {
+      const { PDFDocument } = await loadLibrary('PDFLib', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'PDF export');
+      pdf = await PDFDocument.create();
+      pdf.setTitle(title);
+    } else if (extension === 'epub' || extension === 'cbz') {
+      const Zip = await archiveLibrary();
+      zip = new Zip();
+      if (extension === 'epub') zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    }
+    const output = canvas(size.width, size.height);
+    const ctx = output.getContext('2d', { willReadFrequently: true });
+    const rtl = direction.value === 'rtl';
+    const merge = combine.checked, split = splitWide.checked;
+    for (let i = 0; i < book.count; i++) {
+      exportStatus(`Converting source page ${i + 1} of ${book.count} (${count} screens ready)…`);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      try {
+        const image = i === pageIndex ? source : await book.render(i);
+        const boxes = edits.get(i) ?? detect(image, rtl);
+        const planned = addPageOverview(planScreens(boxes, { merge, size: layout, split, image, rtl }), image);
+        if ((extension === 'xtc' || extension === 'xtch') && count + planned.length > 65535) {
+          throw new Error(`${extension.toUpperCase()} supports at most 65,535 screens per book.`);
+        }
+        for (const { crop, border } of planned) {
+          const pixels = renderPanel(image, crop, ctx, border, turn, tone);
+          count++;
+          if (extension === 'xtc') {
+            pages.push(encodePage(pixels));
+            continue;
+          }
+          if (extension === 'xtch') {
+            pages.push(encodeXtchPage(pixels));
+            continue;
+          }
+          ctx.putImageData(pixels, 0, 0);
+          const bytes = await (await png(output)).arrayBuffer();
+          if (pdf) {
+            const embedded = await pdf.embedPng(bytes);
+            const page = pdf.addPage([size.width, size.height]);
+            page.drawImage(embedded, { x: 0, y: 0, width: size.width, height: size.height });
+          } else {
+            const id = `panel-${String(count).padStart(6, '0')}`;
+            zip.file(`${id}.png`, bytes);
+            if (extension === 'epub') screenFiles.push(id);
+          }
+        }
+        if (i !== pageIndex) image.width = image.height = 0;
+      } catch (error) {
+        throw new Error(`Source page ${i + 1}: ${error.message}`);
+      }
+    }
+    exportStatus(`Packaging ${count} screens…`);
+    if (extension === 'epub') finishEpub(zip, title, screenFiles, rtl);
+    const blob = pdf ? new Blob([await pdf.save()], { type: 'application/pdf' }) :
+      zip ? await zip.generateAsync({ type: 'blob', mimeType: extension === 'epub' ? 'application/epub+zip' : 'application/vnd.comicbook+zip' }) :
+      makeXtc(pages, size, extension);
+    const name = `${title}-panels.${extension}`;
+    download(blob, name);
+    exportStatus(`Download started: ${name} (${count} screens at ${size.width} × ${size.height}).`);
+  }, exportStatus);
+</script>
+</body>
+</html>
