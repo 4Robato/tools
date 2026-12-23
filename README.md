@@ -15,15 +15,8 @@ This repository contains a variety of small, practical tools designed as single 
 
 ## 🛠️ Current Tools
 
-### [Juga Ara — Jocs de Paraules](./jocs-de-paraules/)
-![Juga ara — Jocs de Paraules](https://img.shields.io/badge/Juga%20ara—Obre%20els%20jocs-2ea44f?style=for-the-badge)
-
-Word and language games for entertainment and practice. Play various word puzzles, vocabulary challenges, and brain-teasing exercises.
-
----
-
 ### [Manga to Panels](./manga-to-panels/)
-![Manga to Panels](https://img.shields.io/badge/Download%20App-blue?style=for-the-badge)
+![Manga to Panels](https://img.shields.io/badge/Manga%20to%20Panels-blue?style=for-the-badge&link=https://4robato.github.io/tools/manga-to-panels)
 
 Convert manga PDFs, comic archives, or images into e-reader optimized books.
 
@@ -41,43 +34,6 @@ Convert manga PDFs, comic archives, or images into e-reader optimized books.
 4. Export to your preferred format
 
 See [the tool's README](./manga-to-panels/README.md) for full documentation.
-
----
-
-## 🚀 Adding New Tools
-
-To add a new tool to this repository:
-
-1. **Create a new directory** with the tool's name (e.g., `tool-name/`)
-2. **Create a single HTML file** (e.g., `index.html` or `app.html`) containing all your tool code, styles, and resources
-3. **Add a README.md** in each subdirectory documenting:
-   - What the tool does
-   - Usage instructions
-   - Features and limitations
-4. **Follow this repository's conventions:**
-   - Keep tools standalone and self-contained
-   - Single HTML file format
-   - Include example files where helpful
-   - License each file appropriately
-
-**Example structure for a new tool:**
-
-```
-tool-name/
-├── index.html          # Main HTML file (all code + resources)
-├── README.md           # Documentation
-└── examples/           # Sample files (optional)
-    ├── example1.txt
-    └── example2.csv
-```
-
-**Documentation should include:**
-- Clear description of what the tool does
-- Quick start instructions
-- Detailed usage with examples
-- Configuration options (if any)
-- Privacy notes and limitations
-- License information for this tool's files
 
 ---
 
@@ -112,9 +68,3 @@ See [LICENSE.txt](./LICENSE.txt) for the full license text.
 
 - Tools are intended to be modular and can be added or removed independently
 - Each tool is a single HTML file—no build steps or dependencies needed
-- Keep tool implementations focused on their specific purpose
-- Feel free to add additional tools as projects develop over time
-
----
-
-**Questions?** Check the individual tool documentation or reach out for help.
