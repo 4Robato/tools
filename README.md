@@ -16,7 +16,12 @@ This repository contains a variety of small, practical tools designed as single 
 ## 🛠️ Current Tools
 
 ### [Manga to Panels](./manga-to-panels/)
-![Manga to Panels](https://img.shields.io/badge/Manga%20to%20Panels-blue?style=for-the-badge&link=https://4robato.github.io/tools/manga-to-panels)
+
+<p align="center">
+  <a href="https://4robato.github.io/tools/manga-to-panels">
+    <img src="https://img.shields.io/badge/Manga%20to%20panels-Open-2ea44f?style=for-the-badge" alt="Open">
+  </a>
+</p>
 
 Convert manga PDFs, comic archives, or images into e-reader optimized books.
 
