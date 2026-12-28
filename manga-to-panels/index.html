@@ -151,6 +151,10 @@
         <label><input id="page-overview" type="checkbox" aria-describedby="page-overview-hint"> Add whole-page overview before panels</label><br>
         <span class="note" id="page-overview-hint">Adds one screen showing the full source page before its panel screens.</span>
       </p>
+      <p>
+        <label><input id="show-context" type="checkbox" aria-describedby="show-context-hint"> Show surrounding page content</label><br>
+        <span class="note" id="show-context-hint">Keeps each panel centered at the same size, but fills the empty screen space with the neighboring parts of the page instead of blank margins.</span>
+      </p>
     </details>
   </section>
   <div id="editor" class="editor" hidden>
@@ -277,7 +281,7 @@
     filesInput.disabled = chooseFiles.disabled = busy;
     resolution.disabled = format.disabled = orientation.disabled = outputWidth.disabled = outputHeight.disabled = busy;
     color.disabled = busy || format.value === 'xtc' || format.value === 'xtch';
-    combine.disabled = splitWide.disabled = pageOverview.disabled = busy;
+    combine.disabled = splitWide.disabled = pageOverview.disabled = $('show-context').disabled = busy;
     lockRatio.disabled = !active;
     editCrops.disabled = !active;
     for (const tile of gallery.children) tile.lastElementChild.disabled = !active;
@@ -1029,12 +1033,23 @@
     const layout = readingSize(ctx.canvas, turn);
     const scale = fitScale(crop, layout, border);
     const w = Math.max(1, Math.round(crop.w * scale)), h = Math.max(1, Math.round(crop.h * scale));
+    const dx = Math.floor((layout.width - w) / 2), dy = Math.floor((layout.height - h) / 2);
     if (turn) {
       ctx.save();
       rotateContext(ctx, turn);
     }
-    ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h,
-      Math.floor((layout.width - w) / 2), Math.floor((layout.height - h) / 2), w, h);
+    if ($('show-context').checked) {
+      const sx0 = crop.x - dx / scale, sy0 = crop.y - dy / scale;
+      const cx0 = Math.max(0, sx0), cy0 = Math.max(0, sy0);
+      const cx1 = Math.min(image.width, sx0 + layout.width / scale);
+      const cy1 = Math.min(image.height, sy0 + layout.height / scale);
+      if (cx1 > cx0 && cy1 > cy0) {
+        ctx.drawImage(image, cx0, cy0, cx1 - cx0, cy1 - cy0,
+          (cx0 - sx0) * scale, (cy0 - sy0) * scale, (cx1 - cx0) * scale, (cy1 - cy0) * scale);
+      }
+    } else {
+      ctx.drawImage(image, crop.x, crop.y, crop.w, crop.h, dx, dy, w, h);
+    }
     if (turn) ctx.restore();
     const pixels = ctx.getImageData(0, 0, width, height);
     if (tone === 'mono') dither(pixels);
@@ -1514,7 +1529,7 @@
   orientation.onchange = color.onchange = () => {
     if (source) updatePanels();
   };
-  combine.onchange = splitWide.onchange = pageOverview.onchange = () => {
+  combine.onchange = splitWide.onchange = pageOverview.onchange = $('show-context').onchange = () => {
     if (source) updatePanels();
   };
   updateOutput();
