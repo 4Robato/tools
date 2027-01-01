@@ -444,8 +444,23 @@
     ctx.drawImage(image, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data;
     const dark = new Uint8Array(size);
+    // Estimate the page background from a ring around the edge. Flashback pages often have a black
+    // background, so "ink" means anything that differs from that background, not just dark pixels.
+    const ring = [], step = Math.max(1, Math.floor(Math.max(w, h) / 400)), depth = Math.max(1, Math.round(Math.min(w, h) * .01));
+    for (let x = 0; x < w; x += step) for (let d = 0; d < depth; d++) {
+      ring.push(luminance(rgba, (d * w + x) * 4), luminance(rgba, ((h - 1 - d) * w + x) * 4));
+    }
+    for (let y = 0; y < h; y += step) for (let d = 0; d < depth; d++) {
+      ring.push(luminance(rgba, (y * w + d) * 4), luminance(rgba, (y * w + w - 1 - d) * 4));
+    }
+    ring.sort((a, b) => a - b);
+    const edgeShade = ring[ring.length >> 1];
+    const darkPage = edgeShade < 90;
+    const lightPage = edgeShade >= 90;
+    const background = darkPage ? edgeShade : 255;
     for (let i = 0; i < size; i++) {
-      dark[i] = luminance(rgba, i * 4) < 205 ? 1 : 0;
+      const shade = luminance(rgba, i * 4);
+      dark[i] = (lightPage ? shade < 205 : shade > background + 50) ? 1 : 0;
     }
     // Thicken ink by one pixel so faint or anti-aliased panel borders still close off the panel.
     const wall = new Uint8Array(size);
@@ -496,14 +511,68 @@
       const blob = fill([i], bubbles.length + 1);
       if (blob.area >= size * .002 && blob.area <= size * .08) bubbles.push(blob.box);
     }
-    const textBoxes = bubbles.map(([x0, y0, x1, y1]) =>
+    // Floating text (narration, captions, unboxed lines): small ink specks that sit close together in
+    // groups. Bubble outlines miss these, so crops used to slice through them.
+    const floating = [];
+    if (!darkPage) {
+      const seen = new Uint8Array(size), specks = [], maxSide = Math.max(4, Math.round(Math.min(w, h) * .05));
+      for (let s = 0; s < size && specks.length < 3000; s++) {
+        if (!dark[s] || seen[s]) continue;
+        let head = 0, tail = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+        seen[s] = 1;
+        queue[tail++] = s;
+        while (head < tail) {
+          const i = queue[head++], x = i % w, y = (i - x) / w;
+          if (x < x0) x0 = x;
+          if (x >= x1) x1 = x + 1;
+          if (y < y0) y0 = y;
+          if (y >= y1) y1 = y + 1;
+          if (x > 0 && dark[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; queue[tail++] = i - 1; }
+          if (x < w - 1 && dark[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; queue[tail++] = i + 1; }
+          if (y > 0 && dark[i - w] && !seen[i - w]) { seen[i - w] = 1; queue[tail++] = i - w; }
+          if (y < h - 1 && dark[i + w] && !seen[i + w]) { seen[i + w] = 1; queue[tail++] = i + w; }
+        }
+        const bw = x1 - x0, bh = y1 - y0;
+        if (bw <= maxSide && bh <= maxSide && (bw >= 2 || bh >= 2)) specks.push([x0, y0, x1, y1]);
+      }
+      const link = Math.max(4, Math.round(Math.max(w, h) * .009));
+      const parent = specks.map((_, i) => i);
+      const root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+      for (let i = 0; i < specks.length; i++) {
+        for (let j = i + 1; j < specks.length; j++) {
+          const a = specks[i], b = specks[j];
+          if (Math.max(0, a[0] - b[2], b[0] - a[2]) <= link && Math.max(0, a[1] - b[3], b[1] - a[3]) <= link) {
+            parent[root(i)] = root(j);
+          }
+        }
+      }
+      const groups = new Map();
+      specks.forEach((box, i) => {
+        const r = root(i);
+        if (!groups.has(r)) groups.set(r, []);
+        groups.get(r).push(box);
+      });
+      for (const members of groups.values()) {
+        if (members.length < 4) continue;
+        const box = [Math.min(...members.map(m => m[0])), Math.min(...members.map(m => m[1])),
+                     Math.max(...members.map(m => m[2])), Math.max(...members.map(m => m[3]))];
+        const area = (box[2] - box[0]) * (box[3] - box[1]);
+        const filled = members.reduce((total, m) => total + (m[2] - m[0]) * (m[3] - m[1]), 0);
+        const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+        const inBubble = bubbles.some(([bx0, by0, bx1, by1]) => cx >= bx0 && cx <= bx1 && cy >= by0 && cy <= by1);
+        if (area <= size * .05 && filled < area * .6 && !inBubble) {
+          floating.push([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1]);
+        }
+      }
+    }
+    const textBoxes = darkPage ? [] : [...bubbles, ...floating].map(([x0, y0, x1, y1]) =>
       [x0 * image.width / w, y0 * image.height / h, x1 * image.width / w, y1 * image.height / h]);
     pageTextBoxes.set(image, textBoxes);
-    return { w, h, dark, region, bubbles, textBoxes };
+    return { w, h, dark, region, bubbles: darkPage ? [] : bubbles, floating, textBoxes, darkPage };
   }
 
   function detect(image, rtl, aggressive = false) {
-    const { w, h, dark, region, bubbles } = scanPaper(image);
+    const { w, h, dark, region, bubbles, floating } = scanPaper(image);
     // Summed-area tables make each row or column check constant time.
     const stride = w + 1, ink = new Uint32Array(stride * (h + 1)), solid = new Uint32Array(stride * (h + 1));
     for (let y = 0; y < h; y++) {
@@ -720,24 +789,50 @@
         for (const cell of cells) split(...cell);
       }
     }
-    if (result.length < 2) return [wholePage(image)];
+    if (result.length < 2) {
+      // A lone panel on a mostly blank page: keep its trimmed bounds instead of falling back to the whole page.
+      if (result.length === 1) {
+        const [x0, y0, x1, y1] = result[0], area = (x1 - x0) * (y1 - y0);
+        if (area >= w * h * .05 && area <= w * h * .92) {
+          const pad = Math.round(Math.min(w, h) * .005);
+          const left = Math.floor(Math.max(0, x0 - pad) * image.width / w), top = Math.floor(Math.max(0, y0 - pad) * image.height / h);
+          const right = Math.ceil(Math.min(w, x1 + pad) * image.width / w), bottom = Math.ceil(Math.min(h, y1 + pad) * image.height / h);
+          return [{ x: left, y: top, w: right - left, h: bottom - top }];
+        }
+      }
+      return [wholePage(image)];
+    }
     const intersect = ([x0, y0, x1, y1], [bx0, by0, bx1, by1]) =>
       Math.max(0, Math.min(x1, bx1) - Math.max(x0, bx0)) * Math.max(0, Math.min(y1, by1) - Math.max(y0, by0));
     const ownedBubbles = result.map(() => []);
     if (!aggressive) {
-      // Extend the best-matching crop only, rather than duplicating the same bubble across panels.
-      for (const box of bubbles) {
+      // Text that straddles a panel edge goes to every panel it overlaps, so no panel shows half a bubble.
+      // Growth is capped so a crop never gets big enough to make its text tiny on a small screen.
+      const originalArea = result.map(([x0, y0, x1, y1]) => (x1 - x0) * (y1 - y0));
+      const distance = (c, b) => Math.hypot(Math.max(0, c[0] - b[2], b[0] - c[2]), Math.max(0, c[1] - b[3], b[1] - c[3]));
+      const reach = Math.min(w, h) * .04;
+      const items = [...bubbles.map(box => [true, box]), ...floating.map(box => [false, box])];
+      for (const [isBubble, box] of items) {
         const [bx0, by0, bx1, by1] = box;
         const width = bx1 - bx0, height = by1 - by0, area = width * height;
-        if (width > height * 4 || height > width * 4) continue;
-        let owner = -1, largest = 0;
-        for (const [i, crop] of result.entries()) {
-          const overlap = intersect(crop, box);
-          if (overlap > largest) { owner = i; largest = overlap; }
+        if (isBubble && (width > height * 4 || height > width * 4)) continue;
+        const owners = [];
+        result.forEach((crop, i) => { if (intersect(crop, box) >= area * .25) owners.push(i); });
+        if (!owners.length && !isBubble) {
+          let best = -1, nearest = reach;
+          result.forEach((crop, i) => {
+            const d = distance(crop, box);
+            if (d < nearest) { nearest = d; best = i; }
+          });
+          if (best >= 0) owners.push(best);
         }
-        if (owner < 0 || largest < area * .35) continue;
-        const [x0, y0, x1, y1] = result[owner];
-        if (area <= (x1 - x0) * (y1 - y0) * .30) ownedBubbles[owner].push(box);
+        for (const i of owners) {
+          const [x0, y0, x1, y1] = result[i];
+          const nx0 = Math.min(x0, bx0 - 2), ny0 = Math.min(y0, by0 - 2);
+          const nx1 = Math.max(x1, bx1 + 2), ny1 = Math.max(y1, by1 + 2);
+          if (nx0 === x0 && ny0 === y0 && nx1 === x1 && ny1 === y1) continue;
+          if ((nx1 - nx0) * (ny1 - ny0) <= originalArea[i] * 1.5) result[i] = [nx0, ny0, nx1, ny1];
+        }
       }
     }
 
